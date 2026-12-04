@@ -1,13 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   preferencesService,
   type InboxPreferences,
   type UserPreferences,
 } from '../services/preferences.service';
 import { useOrgId } from '@/hooks/use-org-query-key';
+import { createDebouncedPatch } from '../lib/debounced-patch';
+
+const PREFERENCES_DEBOUNCE_MS = 400;
 
 type UpdateFn = (patch: InboxPreferences) => void;
 
@@ -30,20 +33,33 @@ export function useInboxPreferences(): UseInboxPreferencesResult {
     gcTime: Infinity,
   });
 
-  const mutation = useMutation({
-    mutationFn: (patch: Partial<UserPreferences>) =>
-      preferencesService.patch(patch),
-    onSuccess: (merged) => {
-      queryClient.setQueryData(queryKey, merged);
-    },
+  // Merge patches quickly on the client, debounce the network write to avoid
+  // saving every intermediate click when toggling multi-selects. Ao desmontar,
+  // o pendente é gravado na hora (antes era descartado junto com o timer).
+  // O writer vive o componente inteiro e grava direto pelo serviço (funciona
+  // mesmo já desmontado). Lê a chave (empresa) atual por ref — com a chave da
+  // 1ª renderização a gravação mesclaria num cache vazio e apagaria o resto.
+  const queryKeyRef = useRef(queryKey);
+  useEffect(() => {
+    queryKeyRef.current = queryKey;
   });
 
-  // Merge patches quickly on the client, debounce the network write to avoid
-  // saving every intermediate click when toggling multi-selects.
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const pendingRef = useRef<InboxPreferences>({});
+  const [writer] = useState(() =>
+    createDebouncedPatch<InboxPreferences>((pending) => {
+      const key = queryKeyRef.current;
+      const current = queryClient.getQueryData<UserPreferences>(key) ?? {};
+      preferencesService
+        .patch({ inbox: { ...(current.inbox ?? {}), ...pending } })
+        .then((merged) => queryClient.setQueryData(key, merged))
+        .catch((err) => {
+          console.error('Falha ao salvar preferências da inbox', err);
+          // Volta a tela para o que está salvo de verdade.
+          queryClient.invalidateQueries({ queryKey: key });
+        });
+    }, PREFERENCES_DEBOUNCE_MS),
+  );
 
-  useEffect(() => () => clearTimeout(debounceRef.current), []);
+  useEffect(() => () => writer.flush(), [writer]);
 
   const update = useCallback<UpdateFn>(
     (patch) => {
@@ -53,16 +69,9 @@ export function useInboxPreferences(): UseInboxPreferencesResult {
         ...previous,
         inbox: nextInbox,
       });
-
-      pendingRef.current = { ...pendingRef.current, ...patch };
-      clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        const current = queryClient.getQueryData<UserPreferences>(queryKey) ?? {};
-        mutation.mutate({ inbox: { ...(current.inbox ?? {}), ...pendingRef.current } });
-        pendingRef.current = {};
-      }, 400);
+      writer.schedule(patch);
     },
-    [queryClient, mutation, queryKey],
+    [queryClient, writer, queryKey],
   );
 
   return {
