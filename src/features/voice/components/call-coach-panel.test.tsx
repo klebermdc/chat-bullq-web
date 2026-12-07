@@ -44,6 +44,15 @@ describe('CallCoachPanel', () => {
     expect(html).toContain('Dicas indisponíveis');
   });
 
+  it('acessibilidade: barra descrita, alerta e aviso como status, objeção anunciada, ✕ grande', () => {
+    const html = render({ last: STATE, objection: STATE.objection, dismissedObjectionId: null });
+    expect(html).toContain('role="img" aria-label="Consultor 80%, cliente 20%"');
+    expect(html).toMatch(/role="status"[^>]*>Você passou de 65%/);
+    expect(html).toMatch(/role="status"[^>]*>Dicas indisponíveis/);
+    expect(html).toMatch(/aria-label="Objeção do cliente" aria-live="polite"/);
+    expect(html).toMatch(/class="[^"]*size-9 p-0[^"]*"[^>]*aria-label="Fechar objeção"/);
+  });
+
   it('antes da 1ª mensagem: sem objeção, sem aviso, roteiro 0 de 3', () => {
     const html = render(INITIAL_COACH_UI);
     expect(html).toContain('Roteiro 0 de 3');

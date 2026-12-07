@@ -11,10 +11,14 @@ export function TalkBar({ talk, alertPct }: { talk: CoachTalk; alertPct: number 
         <span>{`Consultor ${talk.sellerPct}%`}</span>
         <span>{`Cliente ${talk.clientPct}%`}</span>
       </div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+      <div
+        role="img"
+        aria-label={`Consultor ${talk.sellerPct}%, cliente ${talk.clientPct}%`}
+        className="mt-1 h-2 overflow-hidden rounded-full bg-muted"
+      >
         <div className={`h-full ${alert ? 'bg-orange-500' : 'bg-primary'}`} style={{ width: `${talk.sellerPct}%` }} />
       </div>
-      {alert && <p className="mt-1 text-xs text-orange-600">{`Você passou de ${alertPct}% da fala: pergunte e escute.`}</p>}
+      {alert && <p role="status" className="mt-1 text-xs text-orange-600">{`Você passou de ${alertPct}% da fala: pergunte e escute.`}</p>}
     </section>
   );
 }
@@ -31,10 +35,10 @@ export function MoodBadge({ mood }: { mood: CoachMood | null }) {
 
 export function ObjectionCard({ objection, quote, onClose }: { objection: CoachObjection; quote: string; onClose: () => void }) {
   return (
-    <section aria-label="Objeção do cliente" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
+    <section aria-label="Objeção do cliente" aria-live="polite" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
       <div className="flex items-start justify-between gap-2">
         <p className="font-medium">“{quote || objection.trigger}”</p>
-        <Button variant="ghost" size="sm" onClick={onClose} aria-label="Fechar objeção">
+        <Button variant="ghost" size="sm" className="size-9 p-0" onClick={onClose} aria-label="Fechar objeção">
           <X className="size-4" />
         </Button>
       </div>

@@ -50,6 +50,26 @@ export async function getCallCoachContext(conversationId: string): Promise<CallC
   return unwrap(data);
 }
 
+export type CoachContextEvent =
+  | { type: 'roomChanged'; hasRoom: boolean }
+  | { type: 'loaded'; context: CallCoachContext }
+  | { type: 'failed' };
+
+/**
+ * Contexto do copiloto ao longo da ligação. Sala nova → limpa (outra ligação);
+ * sala some (desligou) → mantém, para o painel seguir na tela durante o "Encerrada".
+ */
+export function nextCoachContext(prev: CallCoachContext | null, event: CoachContextEvent): CallCoachContext | null {
+  switch (event.type) {
+    case 'roomChanged':
+      return event.hasRoom ? null : prev;
+    case 'loaded':
+      return event.context;
+    case 'failed':
+      return null;
+  }
+}
+
 const decoder = new TextDecoder();
 
 /** Mensagem do canal de dados (dado externo): inválida → null. */

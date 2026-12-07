@@ -4,7 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
 
 import { api } from '@/lib/api';
-import { buildScriptView, decodeCoachMessage, getCallCoachContext, isTalkAlert, type CallCoachContext, type CoachState } from './call-coach';
+import {
+  buildScriptView,
+  decodeCoachMessage,
+  getCallCoachContext,
+  isTalkAlert,
+  nextCoachContext,
+  type CallCoachContext,
+  type CoachState,
+} from './call-coach';
 
 const STATE: CoachState = {
   seq: 4,
@@ -65,5 +73,17 @@ describe('getCallCoachContext', () => {
     vi.mocked(api.get).mockResolvedValue({ data: { data: CONTEXT } });
     await expect(getCallCoachContext('cv1')).resolves.toEqual(CONTEXT);
     expect(api.get).toHaveBeenCalledWith('/voice/seller-calls/coach-context', { params: { conversationId: 'cv1' } });
+  });
+});
+
+describe('nextCoachContext', () => {
+  it('sala some ao desligar: o contexto fica (painel do copiloto segue no "Encerrada")', () => {
+    const loaded = nextCoachContext(null, { type: 'loaded', context: CONTEXT });
+    expect(nextCoachContext(loaded, { type: 'roomChanged', hasRoom: false })).toBe(CONTEXT);
+  });
+
+  it('sala nova limpa o contexto da ligação anterior; falha → painel antigo', () => {
+    expect(nextCoachContext(CONTEXT, { type: 'roomChanged', hasRoom: true })).toBeNull();
+    expect(nextCoachContext(CONTEXT, { type: 'failed' })).toBeNull();
   });
 });

@@ -42,7 +42,7 @@ export function CallCoachPanel({ contactName, status, controls, context, ui, onD
         <MoodBadge mood={state?.mood ?? null} />
         {objection && ui.objection && <ObjectionCard objection={objection} quote={ui.objection.quote} onClose={onDismissObjection} />}
         {view.total > 0 && <ScriptList view={view} />}
-        {state?.aiStatus === 'indisponivel' && <p className="text-xs text-muted-foreground">Dicas indisponíveis</p>}
+        {state?.aiStatus === 'indisponivel' && <p role="status" className="text-xs text-muted-foreground">Dicas indisponíveis</p>}
       </div>
     </aside>
   );
