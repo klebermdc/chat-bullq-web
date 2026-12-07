@@ -28,6 +28,7 @@ import {
   membersService,
   type Member,
 } from '@/features/settings/services/members.service';
+import { HandoffCartPanel } from './handoff-cart-panel';
 import type {
   PendingAction,
   PendingActionImpact,
@@ -253,9 +254,12 @@ export function PendingActionBanner({ action, index = 0 }: Props) {
           {isHandoff ? (
             // Handoff: só o que o cliente quer (resumo da Aline). Nada de
             // Alvo (ID interno da conversa) nem Rollback técnico.
-            <p className="mt-2 text-sm text-foreground">
-              {clientWants}
-            </p>
+            <>
+              <p className="mt-2 text-sm text-foreground">
+                {clientWants}
+              </p>
+              <HandoffCartPanel args={action.args} />
+            </>
           ) : (
             <>
               <p className="mt-2 text-sm text-foreground">
