@@ -74,3 +74,18 @@ export function formatDuration(totalSec: number): string {
   const s = totalSec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
+
+/** Mensagem clara quando o navegador não entrega o microfone; null se o erro for outro. */
+export function micErrorMessage(err: unknown): string | null {
+  const name = err instanceof DOMException || err instanceof Error ? err.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return 'O navegador bloqueou o microfone. Libere o microfone para este site (Safari: Safari › Ajustes › Sites › Microfone › Permitir; Chrome: cadeado ao lado do endereço) e clique no telefone de novo.';
+  }
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+    return 'Nenhum microfone encontrado. Conecte um fone com microfone e tente de novo.';
+  }
+  if (name === 'NotReadableError') {
+    return 'O microfone está em uso por outro programa (Zoom, Meet, WhatsApp…). Feche-o e tente de novo.';
+  }
+  return null;
+}

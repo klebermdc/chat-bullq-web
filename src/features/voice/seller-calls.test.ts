@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedReason, callAction, formatDuration, permissionSentMessage, phaseFromSipStatus } from './seller-calls';
+import { blockedReason, callAction, formatDuration, micErrorMessage, permissionSentMessage, phaseFromSipStatus } from './seller-calls';
 
 const base = { canCall: false, canRequest: false, permission: 'no_permission', windowOpen: true, dialerConfigured: true };
 
@@ -34,5 +34,21 @@ describe('permissionSentMessage', () => {
   it('avisa que o pedido foi e que é só clicar de novo depois do aceite', () => {
     expect(permissionSentMessage('Kleber')).toBe('Pedido de permissão enviado para Kleber. Quando aceitar, clique no telefone de novo para ligar.');
     expect(permissionSentMessage(null)).toContain('para o cliente.');
+  });
+});
+
+describe('micErrorMessage', () => {
+  it('explica como liberar quando o navegador nega o microfone', () => {
+    const err = new DOMException('denied', 'NotAllowedError');
+    expect(micErrorMessage(err)).toMatch(/bloqueou o microfone/);
+  });
+
+  it('avisa quando não há microfone no computador', () => {
+    const err = new DOMException('none', 'NotFoundError');
+    expect(micErrorMessage(err)).toMatch(/Nenhum microfone/);
+  });
+
+  it('não se mete em erros que não são do microfone', () => {
+    expect(micErrorMessage(new Error('rede'))).toBeNull();
   });
 });
