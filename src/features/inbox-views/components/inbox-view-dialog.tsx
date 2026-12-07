@@ -10,6 +10,7 @@ import {
   type InboxViewFilters,
 } from '../services/inbox-views.service';
 import { channelsService } from '@/features/channels/services/channels.service';
+import { messagingChannelsOnly } from '@/features/channels/lib/messaging-channels';
 import { tagsService } from '@/features/settings/services/tags.service';
 import { getErrorMessage } from '@/lib/errors';
 import { channelTypeLabel } from '@/lib/channel-labels';
@@ -97,6 +98,8 @@ export function InboxViewDialog({ open, view, onClose, onSaved }: Props) {
   const { data: channels = [] } = useQuery({
     queryKey: ['channels'],
     queryFn: () => channelsService.list(),
+    // Grupos VIP (Evolution) não é canal de atendimento.
+    select: messagingChannelsOnly,
     enabled: open,
   });
 

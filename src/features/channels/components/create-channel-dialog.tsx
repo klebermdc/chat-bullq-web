@@ -5,14 +5,19 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Copy, Check } from 'lucide-react';
-import { channelsService, type ChannelType } from '../services/channels.service';
+import { Copy, Check, UsersRound } from 'lucide-react';
+import { channelsService, type Channel, type ChannelType } from '../services/channels.service';
 import { ZappfyIcon, MetaIcon, InstagramIcon } from '@/components/ui/icons';
 import { loadFacebookSdk, isFacebookSdkReady } from '@/lib/facebook-sdk';
 import { channelTypeLabel } from '@/lib/channel-labels';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { controlCls } from '@/components/ui/control';
+import { useIsOrgManager } from '@/lib/permissions';
+import { getErrorMessage } from '@/lib/errors';
+import { EvolutionCreateForm, EVOLUTION_CREATE_FORM_ID } from '../evolution/components/evolution-create-form';
+import { EvolutionConnectDialog } from '../evolution/components/evolution-connect-dialog';
+import { buildInstanceName } from '../evolution/evolution-format';
 
 const FB_APP_ID = process.env.NEXT_PUBLIC_WA_APP_ID || '';
 const FB_CONFIG_ID = process.env.NEXT_PUBLIC_WA_ES_CONFIG_ID || '';
@@ -35,10 +40,19 @@ const channelTypes: { value: ChannelType; icon: React.ElementType; description: 
   },
 ];
 
+// Só dono/administrador vê: liga um número por QR Code para publicar ofertas
+// na Comunidade do WhatsApp (não é canal de atendimento).
+const evolutionChannelType = {
+  value: 'WHATSAPP_EVOLUTION' as const,
+  icon: UsersRound,
+  description: 'Número só para publicar ofertas na Comunidade do WhatsApp, conectado por QR Code',
+};
+
 const FORM_IDS = {
   WHATSAPP_ZAPPFY: 'create-channel-zappfy',
   WHATSAPP_OFFICIAL: 'create-channel-wa-official',
   INSTAGRAM: 'create-channel-instagram',
+  WHATSAPP_EVOLUTION: EVOLUTION_CREATE_FORM_ID,
 } as const;
 
 const zappfySchema = z.object({
@@ -87,6 +101,10 @@ export function CreateChannelDialog({ open, onClose, onCreated }: CreateChannelD
   // PRIVATE = apenas quem tiver grant explícito (pra canais sensíveis).
   const [visibility, setVisibility] = useState<'ORG' | 'PRIVATE'>('ORG');
   const [showManual, setShowManual] = useState(false);
+  const isManager = useIsOrgManager();
+  // Canal de Grupos VIP recém-criado: o modal do QR abre logo em seguida.
+  const [connectChannel, setConnectChannel] = useState<Channel | null>(null);
+  const visibleChannelTypes = isManager ? [...channelTypes, evolutionChannelType] : channelTypes;
 
   const zappfyForm = useForm<ZappfyFormData>({
     resolver: zodResolver(zappfySchema),
@@ -140,6 +158,26 @@ export function CreateChannelDialog({ open, onClose, onCreated }: CreateChannelD
       onCreated();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Erro ao criar canal');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const onSubmitEvolution = async (name: string) => {
+    setIsLoading(true);
+    try {
+      const created = await channelsService.create({
+        type: 'WHATSAPP_EVOLUTION',
+        name,
+        config: { instanceName: buildInstanceName(name), purpose: 'GROUPS' },
+        visibility,
+      });
+      toast.success('Canal criado. Agora leia o QR Code com o celular.');
+      handleClose();
+      onCreated();
+      setConnectChannel(created);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Erro ao criar canal'));
     } finally {
       setIsLoading(false);
     }
@@ -354,12 +392,17 @@ export function CreateChannelDialog({ open, onClose, onCreated }: CreateChannelD
     }
   };
 
-  if (!open) return null;
+  const connectDialog = (
+    <EvolutionConnectDialog channel={connectChannel} onClose={() => setConnectChannel(null)} />
+  );
+
+  if (!open) return connectDialog;
 
   const titleMap: Record<string, string> = {
     WHATSAPP_ZAPPFY: 'Configurar Zappfy',
     WHATSAPP_OFFICIAL: 'Configurar WhatsApp (API oficial)',
     INSTAGRAM: 'Configurar Instagram',
+    WHATSAPP_EVOLUTION: 'WhatsApp Grupos VIP',
   };
 
   const backButton = (
@@ -376,111 +419,116 @@ export function CreateChannelDialog({ open, onClose, onCreated }: CreateChannelD
     step === 'config' && !!formId && (selectedType !== 'WHATSAPP_OFFICIAL' || showManual);
 
   return (
-    <Dialog
-      open
-      onClose={handleClose}
-      // Na etapa de configuração há dado digitado: só fecha pelo X ou por "Voltar".
-      dismissible={step === 'type'}
-      size="lg"
-      title={step === 'type' ? 'Novo canal' : titleMap[selectedType || '']}
-      description={step === 'type' ? 'Escolha por onde as mensagens vão chegar.' : undefined}
-      footer={
-        step === 'type' ? undefined : (
-          <>
-            {backButton}
-            {hasForm && (
-              <Button type="submit" form={formId} loading={isLoading}>
-                Criar canal
-              </Button>
-            )}
-          </>
-        )
-      }
-    >
-      {step === 'type' ? (
-        <div className="grid gap-3">
-          {channelTypes.map((ct) => (
-            <button
-              key={ct.value}
+    <>
+      {connectDialog}
+      <Dialog
+        open
+        onClose={handleClose}
+        // Na etapa de configuração há dado digitado: só fecha pelo X ou por "Voltar".
+        dismissible={step === 'type'}
+        size="lg"
+        title={step === 'type' ? 'Novo canal' : titleMap[selectedType || '']}
+        description={step === 'type' ? 'Escolha por onde as mensagens vão chegar.' : undefined}
+        footer={
+          step === 'type' ? undefined : (
+            <>
+              {backButton}
+              {hasForm && (
+                <Button type="submit" form={formId} loading={isLoading}>
+                  Criar canal
+                </Button>
+              )}
+            </>
+          )
+        }
+      >
+        {step === 'type' ? (
+          <div className="grid gap-3">
+            {visibleChannelTypes.map((ct) => (
+              <button
+                key={ct.value}
+                type="button"
+                onClick={() => handleTypeSelect(ct.value)}
+                className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 text-left transition hover:border-primary hover:shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted">
+                  <ct.icon className="h-6 w-6" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">{channelTypeLabel(ct.value)}</p>
+                  <p className="text-xs text-muted-foreground">{ct.description}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : selectedType === 'WHATSAPP_ZAPPFY' ? (
+          <form id={FORM_IDS.WHATSAPP_ZAPPFY} onSubmit={zappfyForm.handleSubmit(onSubmitZappfy)} className="space-y-4">
+            <Field label="Nome do canal" placeholder="Ex.: WhatsApp Principal" error={zappfyForm.formState.errors.name?.message} {...zappfyForm.register('name')} />
+            <Field label="Token" placeholder="Token da instância Zappfy" error={zappfyForm.formState.errors.token?.message} {...zappfyForm.register('token')} />
+            <Field label="Segredo do webhook" optional {...zappfyForm.register('webhookSecret')} />
+            <WebhookUrl url={`${apiBaseUrl}/webhooks/WHATSAPP_ZAPPFY`} copied={copied} onCopy={() => handleCopyWebhook('WHATSAPP_ZAPPFY')} />
+          </form>
+        ) : selectedType === 'WHATSAPP_OFFICIAL' ? (
+          <div className="space-y-4">
+            <Button
               type="button"
-              onClick={() => handleTypeSelect(ct.value)}
-              className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 text-left transition hover:border-primary hover:shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              size="lg"
+              onClick={() => handleConnectWhatsApp(false)}
+              loading={isLoading}
+              className="w-full"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted">
-                <ct.icon className="h-6 w-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">{channelTypeLabel(ct.value)}</p>
-                <p className="text-xs text-muted-foreground">{ct.description}</p>
-              </div>
+              Conectar WhatsApp
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={() => handleConnectWhatsApp(true)}
+              disabled={isLoading}
+              className="h-auto min-h-10 w-full whitespace-normal py-2"
+            >
+              O número já está no app do WhatsApp Business
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Use a segunda opção quando o número continuar sendo usado no celular.
+              As conversas dos últimos 180 dias são importadas, e o que a equipe
+              responder pelo app aparece aqui.
+            </p>
+            <WebhookUrl url={`${apiBaseUrl}/webhooks/WHATSAPP_OFFICIAL`} copied={copied} onCopy={() => handleCopyWebhook('WHATSAPP_OFFICIAL')} />
+            <button
+              type="button"
+              onClick={() => setShowManual((v) => !v)}
+              aria-expanded={showManual}
+              className="rounded text-xs text-muted-foreground underline hover:text-foreground"
+            >
+              {showManual ? 'Ocultar configuração manual' : 'Configurar manualmente (avançado)'}
             </button>
-          ))}
-        </div>
-      ) : selectedType === 'WHATSAPP_ZAPPFY' ? (
-        <form id={FORM_IDS.WHATSAPP_ZAPPFY} onSubmit={zappfyForm.handleSubmit(onSubmitZappfy)} className="space-y-4">
-          <Field label="Nome do canal" placeholder="Ex.: WhatsApp Principal" error={zappfyForm.formState.errors.name?.message} {...zappfyForm.register('name')} />
-          <Field label="Token" placeholder="Token da instância Zappfy" error={zappfyForm.formState.errors.token?.message} {...zappfyForm.register('token')} />
-          <Field label="Segredo do webhook" optional {...zappfyForm.register('webhookSecret')} />
-          <WebhookUrl url={`${apiBaseUrl}/webhooks/WHATSAPP_ZAPPFY`} copied={copied} onCopy={() => handleCopyWebhook('WHATSAPP_ZAPPFY')} />
-        </form>
-      ) : selectedType === 'WHATSAPP_OFFICIAL' ? (
-        <div className="space-y-4">
-          <Button
-            type="button"
-            size="lg"
-            onClick={() => handleConnectWhatsApp(false)}
-            loading={isLoading}
-            className="w-full"
-          >
-            Conectar WhatsApp
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={() => handleConnectWhatsApp(true)}
-            disabled={isLoading}
-            className="h-auto min-h-10 w-full whitespace-normal py-2"
-          >
-            O número já está no app do WhatsApp Business
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Use a segunda opção quando o número continuar sendo usado no celular.
-            As conversas dos últimos 180 dias são importadas, e o que a equipe
-            responder pelo app aparece aqui.
-          </p>
-          <WebhookUrl url={`${apiBaseUrl}/webhooks/WHATSAPP_OFFICIAL`} copied={copied} onCopy={() => handleCopyWebhook('WHATSAPP_OFFICIAL')} />
-          <button
-            type="button"
-            onClick={() => setShowManual((v) => !v)}
-            aria-expanded={showManual}
-            className="rounded text-xs text-muted-foreground underline hover:text-foreground"
-          >
-            {showManual ? 'Ocultar configuração manual' : 'Configurar manualmente (avançado)'}
-          </button>
-          {showManual && (
-            <form id={FORM_IDS.WHATSAPP_OFFICIAL} onSubmit={waForm.handleSubmit(onSubmitWaOfficial)} className="space-y-4">
-              <Field label="Nome do canal" placeholder="Ex.: WhatsApp Business" error={waForm.formState.errors.name?.message} {...waForm.register('name')} />
-              <Field label="Phone Number ID" placeholder="Encontrado no Meta Business Suite" error={waForm.formState.errors.phoneNumberId?.message} {...waForm.register('phoneNumberId')} />
-              <Field label="Access Token" type="text" placeholder="Token de usuário do sistema" error={waForm.formState.errors.accessToken?.message} {...waForm.register('accessToken')} />
-              <Field label="App Secret" type="text" placeholder="Configurações → Básico, no painel da Meta" error={waForm.formState.errors.appSecret?.message} {...waForm.register('appSecret')} />
-              <Field label="Business Account ID (WABA)" optional {...waForm.register('businessAccountId')} />
-              <Field label="Token de verificação do webhook" optional {...waForm.register('webhookSecret')} />
-            </form>
-          )}
-        </div>
-      ) : selectedType === 'INSTAGRAM' ? (
-        <form id={FORM_IDS.INSTAGRAM} onSubmit={igForm.handleSubmit(onSubmitInstagram)} className="space-y-4">
-          <Field label="Nome do canal" placeholder="Ex.: Instagram Loja" error={igForm.formState.errors.name?.message} {...igForm.register('name')} />
-          <Field label="Access Token" type="text" placeholder="Token de acesso do usuário do Instagram (IGAAN...)" error={igForm.formState.errors.accessToken?.message} {...igForm.register('accessToken')} />
-          <Field label="App Secret" type="text" placeholder="Chave secreta do app (para validar webhooks)" error={igForm.formState.errors.appSecret?.message} {...igForm.register('appSecret')} />
-          <Field label="Instagram Business ID" placeholder="Detectado automaticamente" optional {...igForm.register('igBusinessId')} />
-          <Field label="Instagram App ID" placeholder="ID do app do Instagram" optional {...igForm.register('igAppId')} />
-          <Field label="Token de verificação do webhook" placeholder="Token que você definiu na Meta" optional {...igForm.register('webhookSecret')} />
-          <WebhookUrl url={`${apiBaseUrl}/webhooks/INSTAGRAM`} copied={copied} onCopy={() => handleCopyWebhook('INSTAGRAM')} />
-        </form>
-      ) : null}
-    </Dialog>
+            {showManual && (
+              <form id={FORM_IDS.WHATSAPP_OFFICIAL} onSubmit={waForm.handleSubmit(onSubmitWaOfficial)} className="space-y-4">
+                <Field label="Nome do canal" placeholder="Ex.: WhatsApp Business" error={waForm.formState.errors.name?.message} {...waForm.register('name')} />
+                <Field label="Phone Number ID" placeholder="Encontrado no Meta Business Suite" error={waForm.formState.errors.phoneNumberId?.message} {...waForm.register('phoneNumberId')} />
+                <Field label="Access Token" type="text" placeholder="Token de usuário do sistema" error={waForm.formState.errors.accessToken?.message} {...waForm.register('accessToken')} />
+                <Field label="App Secret" type="text" placeholder="Configurações → Básico, no painel da Meta" error={waForm.formState.errors.appSecret?.message} {...waForm.register('appSecret')} />
+                <Field label="Business Account ID (WABA)" optional {...waForm.register('businessAccountId')} />
+                <Field label="Token de verificação do webhook" optional {...waForm.register('webhookSecret')} />
+              </form>
+            )}
+          </div>
+        ) : selectedType === 'INSTAGRAM' ? (
+          <form id={FORM_IDS.INSTAGRAM} onSubmit={igForm.handleSubmit(onSubmitInstagram)} className="space-y-4">
+            <Field label="Nome do canal" placeholder="Ex.: Instagram Loja" error={igForm.formState.errors.name?.message} {...igForm.register('name')} />
+            <Field label="Access Token" type="text" placeholder="Token de acesso do usuário do Instagram (IGAAN...)" error={igForm.formState.errors.accessToken?.message} {...igForm.register('accessToken')} />
+            <Field label="App Secret" type="text" placeholder="Chave secreta do app (para validar webhooks)" error={igForm.formState.errors.appSecret?.message} {...igForm.register('appSecret')} />
+            <Field label="Instagram Business ID" placeholder="Detectado automaticamente" optional {...igForm.register('igBusinessId')} />
+            <Field label="Instagram App ID" placeholder="ID do app do Instagram" optional {...igForm.register('igAppId')} />
+            <Field label="Token de verificação do webhook" placeholder="Token que você definiu na Meta" optional {...igForm.register('webhookSecret')} />
+            <WebhookUrl url={`${apiBaseUrl}/webhooks/INSTAGRAM`} copied={copied} onCopy={() => handleCopyWebhook('INSTAGRAM')} />
+          </form>
+        ) : selectedType === 'WHATSAPP_EVOLUTION' && isManager ? (
+          <EvolutionCreateForm onSubmit={onSubmitEvolution} />
+        ) : null}
+      </Dialog>
+    </>
   );
 }
 

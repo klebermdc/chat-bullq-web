@@ -10,11 +10,14 @@ import { useOrgId } from '@/hooks/use-org-query-key';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SettingsPageHeader } from '@/features/settings/components/settings-page-header';
+import { useIsOrgManager } from '@/lib/permissions';
+import { EvolutionLicenseNotice } from '../evolution/components/evolution-license-notice';
 
 export function ChannelsList() {
   const [showCreate, setShowCreate] = useState(false);
   const queryClient = useQueryClient();
   const orgId = useOrgId();
+  const isManager = useIsOrgManager();
 
   const { data: channels, isLoading } = useQuery({
     queryKey: ['channels', orgId],
@@ -22,6 +25,7 @@ export function ChannelsList() {
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['channels'] });
+  const hasEvolutionChannel = !!channels?.some((c) => c.type === 'WHATSAPP_EVOLUTION');
 
   return (
     <div>
@@ -35,6 +39,8 @@ export function ChannelsList() {
           </Button>
         }
       />
+
+      {isManager && hasEvolutionChannel && <EvolutionLicenseNotice className="mt-6" />}
 
       <div className="mt-6 grid items-stretch gap-4 sm:grid-cols-2">
         {isLoading ? (

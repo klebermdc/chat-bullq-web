@@ -5,6 +5,7 @@ describe('nome do tipo de canal', () => {
   it('traduz os tipos conhecidos', () => {
     expect(channelTypeLabel('WHATSAPP_OFFICIAL')).toBe('WhatsApp (API oficial)');
     expect(channelTypeLabel('WHATSAPP_ZAPPFY')).toBe('WhatsApp (Zappfy)');
+    expect(channelTypeLabel('WHATSAPP_EVOLUTION')).toBe('WhatsApp Grupos VIP (QR Code)');
     expect(channelTypeLabel('INSTAGRAM')).toBe('Instagram');
     expect(channelTypeLabel('EMAIL')).toBe('E-mail');
   });
