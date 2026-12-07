@@ -29,6 +29,8 @@ import {
   startSellerCall,
   type CallPhase,
 } from '../seller-calls';
+import { useCallCoach } from '../use-call-coach';
+import { CallCoachPanel } from './call-coach-panel';
 
 const CLIENT_IDENTITY = 'cliente';
 const SIP_STATUS = 'sip.callStatus';
@@ -42,22 +44,48 @@ interface Props {
   requestId?: number;
 }
 
+interface ControlsProps {
+  muted: boolean;
+  canMute: boolean;
+  onToggleMute: () => void;
+  onHangUp: () => void;
+}
+
+function CallControls({ muted, canMute, onToggleMute, onHangUp }: ControlsProps) {
+  return (
+    <div className="mt-3 flex gap-2">
+      <Button variant="outline" className="h-11 flex-1 sm:h-9 sm:flex-none" onClick={onToggleMute} disabled={!canMute} aria-pressed={muted}>
+        {muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+        {muted ? 'Ativar microfone' : 'Mudo'}
+      </Button>
+      <Button variant="destructive" className="h-11 flex-1 sm:h-9 sm:flex-none" onClick={onHangUp}>
+        <PhoneOff className="size-4" />
+        Desligar
+      </Button>
+    </div>
+  );
+}
+
 /** Vendedor liga para o cliente pelo WhatsApp; o áudio é o do navegador (microfone/headset). */
 export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, requestId }: Props) {
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<CallPhase | null>(null);
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  // Sala também em estado: o copiloto ouve o canal de dados dela.
+  const [coachRoom, setCoachRoom] = useState<Room | null>(null);
   const roomRef = useRef<Room | null>(null);
   const roomNameRef = useRef<string | null>(null);
   const audioEls = useRef<HTMLMediaElement[]>([]);
   const micRef = useRef<LocalAudioTrack | null>(null);
+  const coach = useCallCoach(conversationId, coachRoom, phase !== null);
 
   const cleanup = useCallback(async (notifyServer: boolean) => {
     const room = roomRef.current;
     const roomName = roomNameRef.current;
     roomRef.current = null;
     roomNameRef.current = null;
+    setCoachRoom(null);
     micRef.current?.stop();
     micRef.current = null;
     audioEls.current.forEach((el) => el.remove());
@@ -86,6 +114,7 @@ export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, r
     const room = new Room({ adaptiveStream: false, dynacast: false });
     roomRef.current = room;
     roomNameRef.current = access.room;
+    setCoachRoom(room);
     const update = (p: Participant) => {
       if (p.identity !== CLIENT_IDENTITY) return;
       const next = phaseFromSipStatus(p.attributes[SIP_STATUS], true);
@@ -162,6 +191,12 @@ export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, r
     setMuted(!muted);
   };
 
+  const status = phase ? `${PHASE_LABEL[phase]}${phase === 'em_ligacao' ? ` · ${formatDuration(seconds)}` : ''}` : '';
+  const controls =
+    phase && phase !== 'encerrada' ? (
+      <CallControls muted={muted} canMute={phase === 'em_ligacao'} onToggleMute={() => void toggleMute()} onHangUp={() => void hangUp()} />
+    ) : null;
+
   return (
     <>
       {!hideTrigger && (
@@ -179,35 +214,28 @@ export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, r
       {phase && typeof document !== 'undefined' &&
         // Portal: fora do cabeçalho (no celular, contêiner com transform/corte escondia o painel).
         createPortal(
-          <div
-            role="dialog"
-            aria-label="Ligação pelo WhatsApp"
-            className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[1000] rounded-xl border border-border bg-background p-4 shadow-lg sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-auto sm:w-72"
-          >
-            <p className="truncate font-semibold">{contactName ?? 'Cliente'}</p>
-            <p className="text-sm text-muted-foreground" aria-live="polite">
-              {PHASE_LABEL[phase]}
-              {phase === 'em_ligacao' && ` · ${formatDuration(seconds)}`}
-            </p>
-            {phase !== 'encerrada' && (
-              <div className="mt-3 flex gap-2">
-                <Button
-                  variant="outline"
-                  className="h-11 flex-1 sm:h-9 sm:flex-none"
-                  onClick={() => void toggleMute()}
-                  disabled={phase !== 'em_ligacao'}
-                  aria-pressed={muted}
-                >
-                  {muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-                  {muted ? 'Ativar microfone' : 'Mudo'}
-                </Button>
-                <Button variant="destructive" className="h-11 flex-1 sm:h-9 sm:flex-none" onClick={() => void hangUp()}>
-                  <PhoneOff className="size-4" />
-                  Desligar
-                </Button>
-              </div>
-            )}
-          </div>,
+          coach.context?.enabled ? (
+            <CallCoachPanel
+              contactName={contactName}
+              status={status}
+              controls={controls}
+              context={coach.context}
+              ui={coach.ui}
+              onDismissObjection={coach.dismissObjection}
+            />
+          ) : (
+            <div
+              role="dialog"
+              aria-label="Ligação pelo WhatsApp"
+              className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[1000] rounded-xl border border-border bg-background p-4 shadow-lg sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-auto sm:w-72"
+            >
+              <p className="truncate font-semibold">{contactName ?? 'Cliente'}</p>
+              <p className="text-sm text-muted-foreground" aria-live="polite">
+                {status}
+              </p>
+              {controls}
+            </div>
+          ),
           document.body,
         )}
     </>
