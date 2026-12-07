@@ -18,7 +18,7 @@ import { coachReducer, INITIAL_COACH_UI } from './coach-reducer';
  * Contexto que falha ou vem desligado → painel antigo continua.
  * Ao desligar (sala vira null) o painel do copiloto segue até a fase sumir.
  */
-export function useCallCoach(conversationId: string, room: Room | null) {
+export function useCallCoach(conversationId: string, room: Room | null, isOpen: boolean) {
   const [context, setContext] = useState<CallCoachContext | null>(null);
   const [ui, dispatch] = useReducer(coachReducer, INITIAL_COACH_UI);
 
@@ -46,6 +46,13 @@ export function useCallCoach(conversationId: string, room: Room | null) {
       room.off(RoomEvent.DataReceived, onData);
     };
   }, [conversationId, room]);
+
+  // Painel fechou (fim do "Encerrada"): a próxima ligação começa limpa.
+  useEffect(() => {
+    if (isOpen) return;
+    setContext((prev) => nextCoachContext(prev, { type: 'callClosed' }));
+    dispatch({ type: 'reset' });
+  }, [isOpen]);
 
   const dismissObjection = useCallback(() => dispatch({ type: 'dismissObjection' }), []);
   return { context, ui, dismissObjection };

@@ -53,11 +53,13 @@ export async function getCallCoachContext(conversationId: string): Promise<CallC
 export type CoachContextEvent =
   | { type: 'roomChanged'; hasRoom: boolean }
   | { type: 'loaded'; context: CallCoachContext }
-  | { type: 'failed' };
+  | { type: 'failed' }
+  | { type: 'callClosed' };
 
 /**
  * Contexto do copiloto ao longo da ligação. Sala nova → limpa (outra ligação);
- * sala some (desligou) → mantém, para o painel seguir na tela durante o "Encerrada".
+ * sala some (desligou) → mantém, para o painel seguir na tela durante o "Encerrada";
+ * ligação fechada (painel some) → limpa, para a próxima não mostrar a anterior.
  */
 export function nextCoachContext(prev: CallCoachContext | null, event: CoachContextEvent): CallCoachContext | null {
   switch (event.type) {
@@ -66,6 +68,7 @@ export function nextCoachContext(prev: CallCoachContext | null, event: CoachCont
     case 'loaded':
       return event.context;
     case 'failed':
+    case 'callClosed':
       return null;
   }
 }

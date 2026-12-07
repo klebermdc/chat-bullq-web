@@ -86,4 +86,8 @@ describe('nextCoachContext', () => {
     expect(nextCoachContext(CONTEXT, { type: 'roomChanged', hasRoom: true })).toBeNull();
     expect(nextCoachContext(CONTEXT, { type: 'failed' })).toBeNull();
   });
+
+  it('ligação fechada (fim do "Encerrada") limpa o contexto: a próxima não pisca o painel antigo', () => {
+    expect(nextCoachContext(CONTEXT, { type: 'callClosed' })).toBeNull();
+  });
 });

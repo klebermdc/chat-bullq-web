@@ -78,7 +78,7 @@ export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, r
   const roomNameRef = useRef<string | null>(null);
   const audioEls = useRef<HTMLMediaElement[]>([]);
   const micRef = useRef<LocalAudioTrack | null>(null);
-  const coach = useCallCoach(conversationId, coachRoom);
+  const coach = useCallCoach(conversationId, coachRoom, phase !== null);
 
   const cleanup = useCallback(async (notifyServer: boolean) => {
     const room = roomRef.current;
