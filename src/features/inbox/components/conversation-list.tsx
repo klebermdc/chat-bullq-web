@@ -51,6 +51,7 @@ import {
   type InboxView,
 } from '@/features/inbox-views/services/inbox-views.service';
 import { channelsService } from '@/features/channels/services/channels.service';
+import { messagingChannelsOnly } from '@/features/channels/lib/messaging-channels';
 import { segmentsService } from '@/features/segments/services/segments.service';
 import { tagsService } from '@/features/settings/services/tags.service';
 import { membersService } from '@/features/settings/services/members.service';
@@ -323,6 +324,8 @@ export function ConversationList({ activeId, onSelect, viewId, channelTypes }: C
   const { data: channels = [] } = useQuery({
     queryKey: ['channels', orgId],
     queryFn: () => channelsService.list(),
+    // Grupos VIP (Evolution) não é canal de atendimento.
+    select: messagingChannelsOnly,
   });
 
   const { data: segments = [] } = useQuery({

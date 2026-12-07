@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { channelsService } from '@/features/channels/services/channels.service';
+import { messagingChannelsOnly } from '@/features/channels/lib/messaging-channels';
 import { tagsService } from '@/features/settings/services/tags.service';
 import { membersService } from '@/features/settings/services/members.service';
 import { controlSmCls } from '@/components/ui/control';
@@ -23,6 +24,8 @@ export function LeadsFilterBar({
   const { data: channels } = useQuery({
     queryKey: ['channels'],
     queryFn: () => channelsService.list(),
+    // Grupos VIP (Evolution) não é canal de atendimento.
+    select: messagingChannelsOnly,
     retry: false,
   });
   const { data: tags } = useQuery({

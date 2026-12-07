@@ -7,7 +7,10 @@ export type ChannelType =
   // chegam da API com esse tipo e precisam continuar aparecendo na tela — não
   // dá mais para criar nem configurar um canal assim.
   | 'WHATSAPP_WASENDER'
-  | 'INSTAGRAM';
+  | 'INSTAGRAM'
+  // Grupos VIP (Evolution API, QR Code): só publica ofertas na Comunidade.
+  // Não é canal de atendimento — ver features/channels/lib/messaging-channels.
+  | 'WHATSAPP_EVOLUTION';
 
 export type ChannelVisibility = 'ORG' | 'PRIVATE';
 

@@ -14,6 +14,7 @@ import {
 } from '../services/ai-agents.service';
 import { aiCatalogService } from '../services/ai-catalog.service';
 import { channelsService } from '@/features/channels/services/channels.service';
+import { messagingChannelsOnly } from '@/features/channels/lib/messaging-channels';
 import { useOrgId } from '@/hooks/use-org-query-key';
 import { getErrorMessage } from '@/lib/errors';
 import { Badge } from '@/components/ui/badge';
@@ -57,6 +58,8 @@ export function EditAgentDialog({
   const { data: channels } = useQuery({
     queryKey: ['channels'],
     queryFn: () => channelsService.list(),
+    // Grupos VIP (Evolution) não é canal de atendimento.
+    select: messagingChannelsOnly,
     enabled: !!agent,
   });
 

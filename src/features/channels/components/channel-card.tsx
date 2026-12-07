@@ -17,6 +17,7 @@ import {
   XCircle,
   Lock,
   Globe,
+  UsersRound,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Channel } from '../services/channels.service';
@@ -28,12 +29,15 @@ import { channelUsageService, type UsageSummary } from '../services/channel-usag
 import { ChannelUsageDialog } from './channel-usage-dialog';
 import { channelTypeLabel } from '@/lib/channel-labels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { EvolutionCardStatus } from '../evolution/components/evolution-card-status';
+import { EvolutionCardActions } from '../evolution/components/evolution-card-actions';
 
 const CHANNEL_ICONS: Record<string, React.ElementType> = {
   WHATSAPP_ZAPPFY: ZappfyIcon,
   WHATSAPP_WASENDER: WasenderIcon,
   WHATSAPP_OFFICIAL: MetaIcon,
   INSTAGRAM: InstagramIcon,
+  WHATSAPP_EVOLUTION: UsersRound,
 };
 
 const CHIP_CLS = 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium';
@@ -57,6 +61,9 @@ export function ChannelCard({ channel, onUpdate }: ChannelCardProps) {
   const { confirm, confirmDialog } = useConfirm();
   const sync = useChannelSync({ channelId: channel.id, channelType: channel.type });
   const isOfficial = channel.type === 'WHATSAPP_OFFICIAL';
+  // Grupos VIP: sem credencial para editar nem "testar"; o rodapé vira
+  // Reconectar · Trocar comunidade · Desconectar.
+  const isEvolution = channel.type === 'WHATSAPP_EVOLUTION';
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [showUsage, setShowUsage] = useState(false);
 
@@ -250,6 +257,8 @@ export function ChannelCard({ channel, onUpdate }: ChannelCardProps) {
             )}
           </div>
 
+          {isEvolution && <EvolutionCardStatus channel={channel} />}
+
           {sync.supported && sync.job && (
             <div className="mt-3">
               {isSyncRunning && (
@@ -329,15 +338,17 @@ export function ChannelCard({ channel, onUpdate }: ChannelCardProps) {
                 role="menu"
                 className="absolute right-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-elevated"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => { setEditing(true); setShowMenu(false); }}
-                  className={`${MENU_ITEM_CLS} text-foreground hover:bg-muted`}
-                >
-                  <Pencil aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  Editar credenciais
-                </button>
+                {!isEvolution && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setEditing(true); setShowMenu(false); }}
+                    className={`${MENU_ITEM_CLS} text-foreground hover:bg-muted`}
+                  >
+                    <Pencil aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    Editar credenciais
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -356,6 +367,21 @@ export function ChannelCard({ channel, onUpdate }: ChannelCardProps) {
                     </>
                   )}
                 </button>
+                {isEvolution && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { handleToggle(); setShowMenu(false); }}
+                    className={`${MENU_ITEM_CLS} text-foreground hover:bg-muted`}
+                  >
+                    {channel.isActive ? (
+                      <PowerOff aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <Power aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    )}
+                    {channel.isActive ? 'Desativar canal' : 'Ativar canal'}
+                  </button>
+                )}
                 {channel.type === 'WHATSAPP_OFFICIAL' && (
                   <button
                     type="button"
@@ -383,49 +409,55 @@ export function ChannelCard({ channel, onUpdate }: ChannelCardProps) {
       </div>
 
       <div className="grid h-12 shrink-0 grid-cols-3 items-center gap-1 border-t border-border px-2">
-        <button
-          type="button"
-          onClick={handleTest}
-          disabled={isTesting}
-          title="Testar conexão"
-          className={FOOTER_ACTION_CLS}
-        >
-          {isTesting ? (
-            <Loader2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin" />
-          ) : (
-            <Zap aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          )}
-          <span className="truncate">Testar conexão</span>
-        </button>
-        {sync.supported && (
-          <button
-            type="button"
-            onClick={handleSync}
-            disabled={isSyncRunning || sync.loading}
-            title="Sincronizar conversas"
-            className={FOOTER_ACTION_CLS}
-          >
-            {sync.loading || isSyncRunning ? (
-              <Loader2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin" />
-            ) : (
-              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+        {isEvolution ? (
+          <EvolutionCardActions channel={channel} actionClassName={FOOTER_ACTION_CLS} />
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={handleTest}
+              disabled={isTesting}
+              title="Testar conexão"
+              className={FOOTER_ACTION_CLS}
+            >
+              {isTesting ? (
+                <Loader2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              ) : (
+                <Zap aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="truncate">Testar conexão</span>
+            </button>
+            {sync.supported && (
+              <button
+                type="button"
+                onClick={handleSync}
+                disabled={isSyncRunning || sync.loading}
+                title="Sincronizar conversas"
+                className={FOOTER_ACTION_CLS}
+              >
+                {sync.loading || isSyncRunning ? (
+                  <Loader2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : (
+                  <RefreshCw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="truncate">Sincronizar</span>
+              </button>
             )}
-            <span className="truncate">Sincronizar</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleToggle}
+              title={channel.isActive ? 'Desativar canal' : 'Ativar canal'}
+              className={`${FOOTER_ACTION_CLS} col-start-3`}
+            >
+              {channel.isActive ? (
+                <PowerOff aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Power aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="truncate">{channel.isActive ? 'Desativar' : 'Ativar'}</span>
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          onClick={handleToggle}
-          title={channel.isActive ? 'Desativar canal' : 'Ativar canal'}
-          className={`${FOOTER_ACTION_CLS} col-start-3`}
-        >
-          {channel.isActive ? (
-            <PowerOff aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <Power aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          )}
-          <span className="truncate">{channel.isActive ? 'Desativar' : 'Ativar'}</span>
-        </button>
       </div>
 
       <EditChannelDialog

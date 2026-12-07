@@ -8,6 +8,7 @@ import {
   channelsService,
   type Channel,
 } from '@/features/channels/services/channels.service';
+import { messagingChannelsOnly } from '@/features/channels/lib/messaging-channels';
 import {
   pipelinesService,
   type Pipeline,
@@ -56,6 +57,8 @@ export function useAutomationLookups(): AutomationLookups {
   const channelsQ = useQuery({
     queryKey: ['lookup', 'channels'],
     queryFn: () => channelsService.list(),
+    // Grupos VIP (Evolution) não é canal de atendimento.
+    select: messagingChannelsOnly,
     staleTime: STALE,
   });
   const pipelinesQ = useQuery({

@@ -17,6 +17,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { pipelinesService } from '@/features/pipelines/services/pipelines.service';
 import { tagsService } from '@/features/settings/services/tags.service';
 import { channelsService } from '@/features/channels/services/channels.service';
+import { messagingChannelsOnly } from '@/features/channels/lib/messaging-channels';
 import {
   templatesService,
   type Template,
@@ -132,7 +133,7 @@ function useApprovedTemplates() {
   return useQuery({
     queryKey: ['cadence-approved-templates'],
     queryFn: async () => {
-      const channels = await channelsService.list();
+      const channels = messagingChannelsOnly(await channelsService.list());
       const lists = await Promise.all(
         channels.map((c) =>
           templatesService.list(c.id).catch(() => [] as Template[]),

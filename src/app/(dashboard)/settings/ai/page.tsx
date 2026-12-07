@@ -12,6 +12,7 @@ import {
   type WatchdogConfig,
 } from '@/features/ai-agents/services/ai-settings.service';
 import { channelsService, type Channel } from '@/features/channels/services/channels.service';
+import { messagingChannelsOnly } from '@/features/channels/lib/messaging-channels';
 import { BusinessHoursEditor } from '@/features/settings/components/business-hours-editor';
 import { Toggle } from '@/features/settings/components/toggle';
 import { getErrorMessage } from '@/lib/errors';
@@ -415,6 +416,8 @@ function ChannelAiOverrides() {
   const { data: channels, isLoading } = useQuery({
     queryKey: ['channels'],
     queryFn: () => channelsService.list(),
+    // Grupos VIP (Evolution) não é canal de atendimento.
+    select: messagingChannelsOnly,
   });
 
   const update = async (id: string, value: boolean | null) => {

@@ -6,6 +6,7 @@ const CHANNEL_TYPE_LABELS: Record<string, string> = {
   WHATSAPP_OFFICIAL: 'WhatsApp (API oficial)',
   WHATSAPP_ZAPPFY: 'WhatsApp (Zappfy)',
   WHATSAPP_WASENDER: 'WhatsApp (Wasender)',
+  WHATSAPP_EVOLUTION: 'WhatsApp Grupos VIP (QR Code)',
   INSTAGRAM: 'Instagram',
   MESSENGER: 'Messenger',
   TELEGRAM: 'Telegram',
