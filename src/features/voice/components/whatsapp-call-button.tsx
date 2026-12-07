@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
-import { Room, RoomEvent, Track, type Participant, type RemoteTrack } from 'livekit-client';
+import {
+  createLocalAudioTrack,
+  Room,
+  RoomEvent,
+  Track,
+  type LocalAudioTrack,
+  type Participant,
+  type RemoteTrack,
+} from 'livekit-client';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { getErrorMessage } from '@/lib/errors';
@@ -13,6 +21,7 @@ import {
   checkSellerCall,
   endSellerCall,
   formatDuration,
+  micErrorMessage,
   permissionSentMessage,
   phaseFromSipStatus,
   PHASE_LABEL,
@@ -42,12 +51,15 @@ export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, r
   const roomRef = useRef<Room | null>(null);
   const roomNameRef = useRef<string | null>(null);
   const audioEls = useRef<HTMLMediaElement[]>([]);
+  const micRef = useRef<LocalAudioTrack | null>(null);
 
   const cleanup = useCallback(async (notifyServer: boolean) => {
     const room = roomRef.current;
     const roomName = roomNameRef.current;
     roomRef.current = null;
     roomNameRef.current = null;
+    micRef.current?.stop();
+    micRef.current = null;
     audioEls.current.forEach((el) => el.remove());
     audioEls.current = [];
     if (room) await room.disconnect().catch(() => undefined);
@@ -69,7 +81,7 @@ export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, r
     setTimeout(() => setPhase(null), 1500);
   }, [cleanup]);
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (mic: LocalAudioTrack) => {
     const access = await startSellerCall(conversationId);
     const room = new Room({ adaptiveStream: false, dynacast: false });
     roomRef.current = room;
@@ -96,15 +108,19 @@ export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, r
         if (roomRef.current) void hangUp();
       });
     await room.connect(access.url, access.token);
-    await room.localParticipant.setMicrophoneEnabled(true);
+    await room.localParticipant.publishTrack(mic);
     room.remoteParticipants.forEach(update);
   }, [conversationId, hangUp]);
 
   const begin = useCallback(async () => {
     if (busy || phase) return;
     setBusy(true);
+    // O microfone é pedido já no clique, antes de qualquer espera: depois de ~10 s
+    // discando, o Safari não aceita mais o pedido como vindo do clique e nega.
+    // Assim também não se disca para o cliente sem ter o áudio do vendedor.
+    const micPromise = createLocalAudioTrack();
     try {
-      const state = await checkSellerCall(conversationId);
+      const [state, mic] = await Promise.all([checkSellerCall(conversationId), micPromise]);
       const action = callAction(state);
       if (action === 'AVISAR') {
         toast.error(blockedReason(state));
@@ -115,15 +131,18 @@ export function WhatsAppCallButton({ conversationId, contactName, hideTrigger, r
         toast.success(permissionSentMessage(contactName));
         return;
       }
+      micRef.current = mic;
       setSeconds(0);
       setMuted(false);
       setPhase('conectando');
-      await connect();
+      await connect(micRef.current);
     } catch (err) {
       setPhase(null);
       await cleanup(true);
-      toast.error(getErrorMessage(err, 'Não foi possível ligar pelo WhatsApp.'));
+      toast.error(micErrorMessage(err) ?? getErrorMessage(err, 'Não foi possível ligar pelo WhatsApp.'));
     } finally {
+      // Fora da ligação (aviso, pedido de permissão, erro) o microfone não fica aceso.
+      void micPromise.then((t) => { if (t !== micRef.current) t.stop(); }, () => undefined);
       setBusy(false);
     }
   }, [busy, phase, conversationId, contactName, connect, cleanup]);
