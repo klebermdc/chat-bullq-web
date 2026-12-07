@@ -28,9 +28,9 @@ export interface EvolutionCommunity {
 }
 
 /** Payloads dos eventos de socket da sala da organização. */
+/** Só o sinal de QR novo; a imagem vem do GET /qr (admin). */
 export interface EvolutionQrEvent {
   channelId: string;
-  qrBase64: string;
 }
 
 export interface EvolutionConnectionEvent {

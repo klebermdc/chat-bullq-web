@@ -43,12 +43,11 @@ export function useEvolutionQr(channelId: string, enabled: boolean) {
     const socket = getSocket();
     const key = qrKey(channelId);
 
+    // O socket só avisa que há QR novo (a imagem não vai para a sala da
+    // empresa inteira); a imagem vem do GET /qr, que é só para admin.
     const onQr = (payload: EvolutionQrEvent) => {
-      if (payload?.channelId !== channelId || !payload.qrBase64) return;
-      queryClient.setQueryData<EvolutionQr>(key, (prev) => ({
-        state: prev?.state === 'open' ? 'open' : 'connecting',
-        qrBase64: payload.qrBase64,
-      }));
+      if (payload?.channelId !== channelId) return;
+      void queryClient.invalidateQueries({ queryKey: key });
     };
     const onConnection = (payload: EvolutionConnectionEvent) => {
       if (payload?.channelId !== channelId) return;
