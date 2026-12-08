@@ -1,5 +1,5 @@
 /**
- * Baixar a mídia de uma mensagem (imagem/vídeo) direto pelo site.
+ * Baixar a mídia de uma mensagem (imagem/vídeo/documento) direto pelo site.
  *
  * O atributo `download` do <a> é ignorado quando a URL é de outra origem
  * (API, CDN do Instagram) — o navegador só abre a imagem. Por isso o
@@ -7,7 +7,7 @@
  * barrado (CORS), abre a mídia numa aba nova para salvar por lá.
  */
 
-export type DownloadKind = 'IMAGE' | 'VIDEO';
+export type DownloadKind = 'IMAGE' | 'VIDEO' | 'DOCUMENT';
 
 const EXT_BY_MIME: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -20,11 +20,22 @@ const EXT_BY_MIME: Record<string, string> = {
   'video/quicktime': 'mov',
   'video/3gpp': '3gp',
   'video/webm': 'webm',
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'application/zip': 'zip',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
 };
 
 const DEFAULTS: Record<DownloadKind, { prefix: string; ext: string }> = {
   IMAGE: { prefix: 'imagem', ext: 'jpg' },
   VIDEO: { prefix: 'video', ext: 'mp4' },
+  DOCUMENT: { prefix: 'documento', ext: 'bin' },
 };
 
 interface DownloadNameInput {
