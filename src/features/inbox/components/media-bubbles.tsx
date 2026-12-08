@@ -133,28 +133,39 @@ export function MediaVideo({ message, isOutbound }: MediaProps) {
 }
 
 export function MediaDocument({ message, isOutbound }: MediaProps) {
-  const { url, loading, error, retry } = useResolvedMedia(message);
-  const filename = (message.content?.fileName as string | undefined) || 'Documento';
-  const mimeType = (message.content?.mimeType as string | undefined) || '';
+  const { url, mimeType: resolvedMime, loading, error, retry } = useResolvedMedia(message);
+  const originalName = message.content?.fileName as string | undefined;
+  const mimeType = resolvedMime || (message.content?.mimeType as string | undefined) || '';
   const caption = message.content?.caption as string | undefined;
-  const Icon = pickDocIcon(mimeType, filename);
+  const label = originalName || 'Documento';
+  const downloadName = downloadNameFor(message, 'DOCUMENT', mimeType);
+  const Icon = pickDocIcon(mimeType, label);
+  const [busy, setBusy] = useState(false);
+  const isWorking = loading || busy;
 
-  const onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (!url) {
-      e.preventDefault();
-      void retry();
+  // Botão, não <a download>: o atributo `download` é ignorado quando o arquivo
+  // está em outro domínio (a API), e o navegador só abria uma aba nova.
+  // Busca o arquivo e salva por um link local — mesmo caminho da setinha das
+  // imagens. Sem URL ainda (WhatsApp oficial), resolve e baixa no mesmo clique.
+  const onClick = async () => {
+    if (isWorking) return;
+    setBusy(true);
+    try {
+      const href = url ?? (await retry());
+      if (href) await downloadMedia(href, downloadName);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <div>
-      <a
-        href={url || '#'}
-        onClick={onClick}
-        target="_blank"
-        rel="noopener noreferrer"
-        download={filename}
-        className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
+      <button
+        type="button"
+        onClick={() => void onClick()}
+        disabled={isWorking}
+        aria-label={`Baixar ${label}`}
+        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
           isOutbound
             ? 'border-bubble-foreground/20 bg-bubble-foreground/10 hover:bg-bubble-foreground/15'
             : 'border-border bg-muted/60 hover:bg-muted'
@@ -170,17 +181,17 @@ export function MediaDocument({ message, isOutbound }: MediaProps) {
           <Icon className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{filename}</p>
+          <p className="truncate text-sm font-semibold">{label}</p>
           <p className={`truncate text-xs ${isOutbound ? 'text-bubble-foreground/75' : 'text-muted-foreground'}`}>
-            {loading ? 'Preparando download…' : error ? 'Não baixou. Toque para tentar de novo' : documentTypeLabel(mimeType, filename)}
+            {isWorking ? 'Preparando download…' : error ? 'Não baixou. Toque para tentar de novo' : documentTypeLabel(mimeType, label)}
           </p>
         </div>
-        {loading ? (
+        {isWorking ? (
           <Loader2 className="h-[18px] w-[18px] shrink-0 animate-spin opacity-70" />
         ) : (
           <Download className="h-[18px] w-[18px] shrink-0 opacity-70" />
         )}
-      </a>
+      </button>
       {caption && (
         <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-[1.45]">{caption}</p>
       )}

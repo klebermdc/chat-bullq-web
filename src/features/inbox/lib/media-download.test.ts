@@ -24,6 +24,22 @@ describe('mediaDownloadName', () => {
     expect(mediaDownloadName({ createdAt: AT, kind: 'VIDEO' })).toBe('video-2026-11-18.mp4');
   });
 
+  it('documento sem nome ganha extensão pelo mime', () => {
+    expect(mediaDownloadName({ mimeType: 'application/pdf', createdAt: AT, kind: 'DOCUMENT' }))
+      .toBe('documento-2026-11-18.pdf');
+    expect(
+      mediaDownloadName({
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        createdAt: AT,
+        kind: 'DOCUMENT',
+      }),
+    ).toBe('documento-2026-11-18.xlsx');
+  });
+
+  it('documento de mime desconhecido sai como .bin, não sem extensão', () => {
+    expect(mediaDownloadName({ createdAt: AT, kind: 'DOCUMENT' })).toBe('documento-2026-11-18.bin');
+  });
+
   it('não quebra com data inválida', () => {
     expect(mediaDownloadName({ mimeType: 'image/png', createdAt: 'x', kind: 'IMAGE' })).toBe('imagem.png');
   });
