@@ -31,10 +31,14 @@ import {
   Sparkles,
   Swords,
   Megaphone,
+  LifeBuoy,
 } from 'lucide-react';
 import { withMysteryShopperItem } from '@/features/mystery-shopper/menu';
 import { useMysteryShopperAccess } from '@/features/mystery-shopper/use-access';
 import { useVirtualHqAccess } from '@/features/virtual-hq/use-virtual-hq';
+import { useCentralTicketsConfig } from '@/features/central-tickets/hooks/use-central-tickets-config';
+import { useCentralTicketDialog } from '@/features/central-tickets/store';
+import { useMobileChrome } from '@/stores/mobile-chrome-store';
 import { InboxTree } from '@/features/inbox-views/components/inbox-tree';
 import { PipelinesTree } from '@/features/pipelines/components/pipelines-tree';
 import { EmailTree } from '@/features/email/components/email-tree';
@@ -65,6 +69,23 @@ import {
 import { ThemeToggleItem } from '@/components/layout/theme-toggle-item';
 import { requestInboxHome } from '@/features/inbox/lib/inbox-home';
 import { useSidebarCollapse } from '@/components/ui/sidebar-layout';
+
+const CENTRAL_TICKET_LABEL = 'Abrir chamado';
+
+/**
+ * "Abrir chamado" na Central de Chamados: só quando a API liga para a org.
+ * Fecha o drawer do celular antes, senão o diálogo abre por baixo dele.
+ */
+function useCentralTicketEntry() {
+  const { enabled } = useCentralTicketsConfig();
+  const openDialog = useCentralTicketDialog((s) => s.open);
+  const setNavDrawerOpen = useMobileChrome((s) => s.setNavDrawerOpen);
+  const open = () => {
+    setNavDrawerOpen(false);
+    openDialog();
+  };
+  return { enabled, open };
+}
 
 const ORG_HEADER_CLS =
   'menu-strong flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm/6 font-semibold';
@@ -139,6 +160,7 @@ function AppSidebarRail() {
   const { allowed: canSeeShopper } = useMysteryShopperAccess();
   const canSeeHq = useVirtualHqAccess();
   const isManager = useIsOrgManager();
+  const centralTicket = useCentralTicketEntry();
   const visibleRail = withExtraItems(
     railItems.filter((item) => can(item.feature)),
     { canSeeHq, canSeeShopper, isManager },
@@ -180,6 +202,20 @@ function AppSidebarRail() {
           );
         })}
       </div>
+
+      {centralTicket.enabled && (
+        <div className="flex w-full justify-center px-2 pb-2">
+          <button
+            type="button"
+            onClick={centralTicket.open}
+            title={CENTRAL_TICKET_LABEL}
+            aria-label={CENTRAL_TICKET_LABEL}
+            className="menu-row flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            <LifeBuoy className="size-[22px]" />
+          </button>
+        </div>
+      )}
 
       <div className="menu-border flex w-full justify-center border-t px-2 py-4">
         <Dropdown>
@@ -232,6 +268,7 @@ export function AppSidebar() {
   const { allowed: canSeeShopper } = useMysteryShopperAccess();
   const canSeeHq = useVirtualHqAccess();
   const isManager = useIsOrgManager();
+  const centralTicket = useCentralTicketEntry();
 
   const handleOrgSwitch = (orgId: string) => {
     setActiveOrg(orgId);
@@ -326,6 +363,15 @@ export function AppSidebar() {
         </SidebarSection>
 
         <SidebarSpacer />
+
+        {centralTicket.enabled && (
+          <SidebarSection>
+            <SidebarItem onClick={centralTicket.open}>
+              <LifeBuoy className="size-5" />
+              <SidebarLabel>{CENTRAL_TICKET_LABEL}</SidebarLabel>
+            </SidebarItem>
+          </SidebarSection>
+        )}
       </SidebarBody>
 
       <SidebarFooter>
