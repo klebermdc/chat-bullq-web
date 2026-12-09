@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { mediaDownloadName } from './media-download';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { downloadMedia, mediaDownloadName } from './media-download';
 
 const AT = '2026-11-18T18:00:00.000Z';
 
@@ -46,5 +46,29 @@ describe('mediaDownloadName', () => {
 
   it('tira barras do nome original para não virar caminho', () => {
     expect(mediaDownloadName({ fileName: '../a/b.png', createdAt: AT, kind: 'IMAGE' })).toBe('.._a_b.png');
+  });
+});
+
+describe('downloadMedia', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('busca sem cache: a cópia guardada pela <img> não tem CORS e o Chrome recusaria', async () => {
+    // Arrange
+    const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const link = { click: vi.fn(), remove: vi.fn() } as Record<string, unknown>;
+    vi.stubGlobal('document', {
+      createElement: () => link,
+      body: { appendChild: vi.fn() },
+    });
+
+    // Act
+    await downloadMedia('https://api.x/api/v1/uploads/inbound/a.jpg', 'a.jpg');
+
+    // Assert
+    expect(fetchMock).toHaveBeenCalledWith('https://api.x/api/v1/uploads/inbound/a.jpg', { cache: 'no-store' });
   });
 });

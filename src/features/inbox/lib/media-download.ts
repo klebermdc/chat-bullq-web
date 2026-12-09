@@ -70,7 +70,11 @@ function clickLink(href: string, filename?: string): void {
 
 export async function downloadMedia(url: string, filename: string): Promise<void> {
   try {
-    const res = await fetch(url);
+    // no-store: a foto já foi exibida por <img>, que guarda a resposta no cache
+    // (30 dias, immutable) sem o header de CORS. Reaproveitando essa cópia o
+    // Chrome barra o fetch e o download caía na aba nova. Vídeo não sofria
+    // porque é carregado por Range, sem cópia inteira no cache.
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
     const objectUrl = URL.createObjectURL(blob);
