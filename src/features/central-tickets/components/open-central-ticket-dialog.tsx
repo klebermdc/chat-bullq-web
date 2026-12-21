@@ -41,7 +41,7 @@ function showCreated(res: CreateCentralTicketResult) {
       : {}),
   });
   if (res.anexoFalhou) {
-    toast.warning(`Não consegui anexar o print ao ${res.codigo}. Se precisar, mande de novo pela Central.`);
+    toast.warning(`Não consegui anexar o print ao ${res.codigo}. Se precisar, mande o print para a equipe.`);
   }
 }
 
@@ -108,7 +108,7 @@ export function OpenCentralTicketDialog({ open, onClose, pagina }: Props) {
       dismissible={!isDirty}
       size="lg"
       title="Abrir chamado"
-      description="Vai para a Central de Chamados. Você acompanha a resposta por lá."
+      description="Vai para a Central de Chamados. A equipe recebe na hora e te retorna."
       footer={
         <>
           <Button type="button" variant="outline" onClick={onClose}>
