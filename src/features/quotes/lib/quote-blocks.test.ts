@@ -119,9 +119,48 @@ describe('presentQuote', () => {
     expect(p.payment).toEqual({ pixTotal: 9000, installments: { count: 10, value: 928.93 } });
   });
 
-  it('viajantes = máximo de adultos e de crianças entre os itens', () => {
+  it('viajantes = composição de um item só, sem misturar itens diferentes', () => {
     const p = presentQuote(
       view({}, { items: [item({ adults: 2, children: 0 }), item({ adults: 1, children: 2 })] }),
+      NOW,
+    );
+
+    // O item que cobre mais gente (1 adulto + 2 crianças = 3) vale a contagem.
+    expect(p.people).toEqual({ adults: 1, children: 2 });
+  });
+
+  it('viajantes não somam o máximo de adultos de um item com o de crianças de outro', () => {
+    // Cotação 1620: a cliente viu "5 viajantes" num grupo de 4 pessoas.
+    const p = presentQuote(
+      view(
+        {},
+        {
+          items: [
+            item({ title: 'Sea World', adults: 4, children: 0 }),
+            item({ title: 'Universal', adults: 3, children: 1 }),
+            item({ title: 'Disney', adults: 3, children: 1 }),
+            item({ title: 'Ingresso 1 dia', adults: 3, children: 1 }),
+          ],
+        },
+      ),
+      NOW,
+    );
+
+    expect(p.people).toEqual({ adults: 3, children: 1 });
+  });
+
+  it('empate no total: vale a composição que mais se repete entre os itens', () => {
+    const p = presentQuote(
+      view(
+        {},
+        {
+          items: [
+            item({ title: 'A', adults: 4, children: 0 }),
+            item({ title: 'B', adults: 2, children: 2 }),
+            item({ title: 'C', adults: 2, children: 2 }),
+          ],
+        },
+      ),
       NOW,
     );
 

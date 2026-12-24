@@ -80,6 +80,50 @@ export interface QuotePresentation {
   contact: QuoteContactLinks | null;
 }
 
+/**
+ * Composição do grupo (adultos e crianças) de UM item só.
+ *
+ * Antes, a contagem misturava itens: o máximo de adultos vinha de um item e o
+ * máximo de crianças de outro. Quando os itens não tinham a mesma composição
+ * (um item 4 adultos, outro 3 adultos + 1 criança), a soma dava 5 viajantes
+ * para um grupo de 4 — foi o que a cliente viu na cotação 1620 ("4 pessoas no
+ * total e não 5").
+ *
+ * Regra: vale o item que cobre mais gente; em empate, a composição que mais
+ * se repete entre os itens empatados e, persistindo, a que tem mais crianças.
+ */
+export function quotePeople(items: readonly QuoteItem[]): { adults: number; children: number } {
+  let best: { adults: number; children: number } | null = null;
+  let bestTotal = -1;
+  let bestCount = 0;
+
+  for (const item of items) {
+    const adults = Math.max(0, item.adults);
+    const children = Math.max(0, item.children);
+    const total = adults + children;
+    if (total < bestTotal) continue;
+
+    // Empate no total: conta quantos itens repetem esta composição.
+    let repeated = 0;
+    for (const other of items) {
+      if (Math.max(0, other.adults) === adults && Math.max(0, other.children) === children) repeated += 1;
+    }
+
+    const better =
+      total > bestTotal ||
+      (total === bestTotal &&
+        (repeated > bestCount || (repeated === bestCount && children > best!.children)));
+
+    if (better) {
+      best = { adults, children };
+      bestTotal = total;
+      bestCount = repeated;
+    }
+  }
+
+  return best ?? { adults: 0, children: 0 };
+}
+
 export function presentQuote(view: PublicQuoteView, now: Date): QuotePresentation {
   const { quote } = view;
   const isExpired = view.status === 'EXPIRED';
@@ -94,10 +138,7 @@ export function presentQuote(view: PublicQuoteView, now: Date): QuotePresentatio
     countdownDays: days !== null && days > 0 ? days : null,
     countdownTarget: target,
     tripRange: range,
-    people: {
-      adults: Math.max(0, ...quote.items.map((i) => i.adults)),
-      children: Math.max(0, ...quote.items.map((i) => i.children)),
-    },
+    people: quotePeople(quote.items),
     payment: hasPayment ? { pixTotal: quote.pixTotal, installments: quote.installments } : null,
     notes: cleanText(quote.notes),
     contact: quoteContactLinks(view),
