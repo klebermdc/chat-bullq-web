@@ -54,7 +54,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { PendingActionsList } from '../pending-actions/pending-actions-list';
 import { computeWindowState, lastInboundAt } from '../lib/window-state';
 import { canSendUnsigned, loadUnsigned, saveUnsigned } from '../lib/signature';
-import { statusTooltip } from '../lib/message-status';
+import { statusTooltip, statusDaTela, aplicaStatusEvento } from '../lib/message-status';
 import { TemplatePickerDialog } from '@/features/templates/components/template-picker-dialog';
 import { templatesService, type Template } from '@/features/templates/services/templates.service';
 import { getErrorMessage } from '@/lib/errors';
@@ -793,7 +793,16 @@ export function ChatPanel({
           );
           if (match !== -1) {
             const merged = [...existing];
-            merged[match] = { ...existing[match], ...msg };
+            // O `message:new` traz a mensagem como ela estava quando foi
+            // CRIADA (status QUEUED) e pode chegar DEPOIS do `message:status`
+            // que já mostrou "sent"/"read" — sem a REGRA, o merge voltava a
+            // tela para trás. (133º caminho)
+            const status = statusDaTela(existing[match].status, msg.status);
+            merged[match] = {
+              ...existing[match],
+              ...msg,
+              ...(status ? { status } : {}),
+            };
             return { ...prev, messages: merged };
           }
           return { ...prev, messages: [...existing, msg] };
@@ -1075,15 +1084,19 @@ export function ChatPanel({
       if (payload.conversationId !== conversation.id) return;
       const ids: string[] = payload.messageIds ?? (payload.messageId ? [payload.messageId] : []);
       if (ids.length === 0) return;
+      // O status que o EVENTO traz é um recurso COMPARTILHADO e DISPUTADO: o
+      // ENVIO e o RECIBO publicam o status da MESMA mensagem e são gravados e
+      // publicados por PROCESSOS diferentes — a ordem de chegada NÃO é
+      // garantida. Sem a REGRA, o último a chegar escrevia por cima, mesmo com
+      // um status MENOR: a tela voltava para "enviado" numa mensagem que o
+      // cliente já tinha lido. (133º caminho)
       queryClient.setQueryData<{ messages: Message[] } | undefined>(
         ['messages', conversation.id],
         (prev) => {
           if (!prev) return prev;
           return {
             ...prev,
-            messages: prev.messages.map((m) =>
-              ids.includes(m.id) ? { ...m, status: payload.status } : m,
-            ),
+            messages: aplicaStatusEvento(prev.messages, ids, payload.status),
           };
         },
       );

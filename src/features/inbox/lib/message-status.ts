@@ -45,6 +45,91 @@ function failureTooltip(failedReason?: string | null): string {
   return `Falhou: ${failedReason}`;
 }
 
+/**
+ * A ESCADA do status: o status NUNCA regride
+ * (QUEUED -> SENT -> DELIVERED -> READ).
+ *
+ * Esta e a MESMA ordem do helper COMPARTILHADO da API
+ * (`src/common/utils/message-status-lock.ts` -> `statusMaisAvancado`, PR #524).
+ * Os dois lados precisam ler a MESMA ordem: dois lugares com a mesma ordem
+ * divergem e viram perda de dado (30º caminho da família).
+ */
+const ORDEM: Readonly<Record<string, number>> = {
+  QUEUED: 0,
+  SENT: 1,
+  DELIVERED: 2,
+  READ: 3,
+  FAILED: 4,
+};
+
+/** `delivered`/`read` são PROVA de entrega; `failed` é um AVISO do provedor. */
+const eProva = (status: string) => status === 'DELIVERED' || status === 'READ';
+
+/** O valor do payload é um status de mensagem válido? */
+export function ehStatusDeMensagem(valor: unknown): valor is string {
+  return typeof valor === 'string' && Object.prototype.hasOwnProperty.call(ORDEM, valor);
+}
+
+/**
+ * O status que a TELA deve mostrar depois de receber um EVENTO.
+ *
+ * É a PORT EXATA da regra que a API aplica no BANCO
+ * (`resolveStatusAfterReceipt`, no mesmo helper compartilhado):
+ * - a PROVA de entrega (delivered/read) DESFAZ o aviso de falha (117º caminho);
+ * - o aviso de falha NÃO rebaixa quem já foi entregue/lido (117º caminho);
+ * - fora das provas, vale o mais avançado da ESCADA (124º caminho).
+ *
+ * SEM ISSO a TELA mente. O BANCO nunca regride (a ESCADA mora no helper, dentro
+ * da TRAVA) e o EVENTO já publica o que o BANCO gravou (131º e 132º caminhos),
+ * mas os DOIS eventos da MESMA mensagem — o do ENVIO e o do RECIBO — são
+ * gravados e publicados por PROCESSOS diferentes e NÃO têm ordem garantida.
+ * Sem a REGRA, o último a chegar escrevia por cima, mesmo com um status MENOR:
+ * a tela voltava para "enviado" numa mensagem que o cliente já tinha lido.
+ *
+ * O valor inválido (payload sem status, ou de outro formato) NÃO entra: a TELA
+ * não inventa status — ela só aplica a REGRA sobre o que já existe.
+ */
+export function statusDaTela(atual: unknown, novo: unknown): string | undefined {
+  const a = ehStatusDeMensagem(atual) ? atual : undefined;
+  const n = ehStatusDeMensagem(novo) ? novo : undefined;
+
+  if (!n) return a;
+  if (!a) return n;
+
+  // A PROVA que chega pelo evento DESFAZ o aviso de falha que a tela mostrava.
+  if (eProva(n)) {
+    // Entre as DUAS provas, vale a mais forte (READ > DELIVERED).
+    return eProva(a) && ORDEM[a] > ORDEM[n] ? a : n;
+  }
+  // O aviso de falha NÃO rebaixa quem já foi entregue/lido.
+  if (eProva(a)) return a;
+  // Fora das provas, vale o mais avançado da ESCADA (FAILED é o aviso do provedor).
+  return ORDEM[n] >= ORDEM[a] ? n : a;
+}
+
+/**
+ * Aplica na LISTA de mensagens da tela o status que o EVENTO (`message:status`)
+ * trouxe - e é a lista que vai para o cache da tela.
+ *
+ * O `message:status` nomeia as mensagens pelo `messageId` (o RECIBO) ou pelo
+ * `messageIds` (a marca d'água do Instagram, que nomeia várias de uma vez).
+ *
+ * É o PONTO onde o dado é GRAVADO na tela: o spec passa por aqui, e não só
+ * pela regra (133º caminho).
+ */
+export function aplicaStatusEvento<T extends { id: string; status?: string }>(
+  mensagens: T[],
+  ids: string[],
+  status: unknown,
+): T[] {
+  if (ids.length === 0) return mensagens;
+  return mensagens.map((m) => {
+    if (!ids.includes(m.id)) return m;
+    const novo = statusDaTela(m.status, status);
+    return novo ? ({ ...m, status: novo } as T) : m;
+  });
+}
+
 export function statusTooltip(
   status: string,
   failedReason?: string | null,
