@@ -41,8 +41,76 @@ describe('mergeLatestMessages', () => {
   });
 
   it('returns the same array reference when nothing changed', () => {
-    const cached = [msg('a', 1), msg('b', 2)];
-    const { messages } = mergeLatestMessages(cached, [msg('a', 1), msg('b', 2)]);
+    const cached = [msg('a', 1)];
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1)]);
     expect(messages).toBe(cached);
+  });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // 134º CAMINHO: o BACKFILL é o terceiro consumidor do status na TELA e
+  // era o único dos três que NÃO lia a REGRA.
+  //
+  // O banco já lê a REGRA (`status` nunca regride) e o EVENTO
+  // (`message:status`) publica o RESULTADO (133º caminho). O backfill
+  // (este arquivo) fazia `{...cached, ...incoming}`: a cópia do SERVIDOR —
+  // um SNAPSHOT do banco tirado no instante da requisição — escrevia por
+  // cima do status que a tela já mostrava.
+  //
+  // A janela é real: o backfill roda a cada 60 s e a cada focus/visibility/
+  // online, e o recibo da Meta chega pelo socket em processo SEPARADO. O
+  // recibo chega primeiro -> a tela sobe para "entregue"/"lida" pelo EVENTO
+  // -> o backfill seguinte traz o snapshot ANTERIOR -> a tela volta para
+  // "enviado".
+  // ─────────────────────────────────────────────────────────────────────
+
+  it('does not send the screen BACK when the server copy is an older snapshot', () => {
+    // A tela já recebeu o recibo de LEITURA pelo socket.
+    const cached = [msg('a', 1, { status: 'READ' })];
+    // O backfill trouxe o snapshot ANTERIOR do banco (ainda "enviado").
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1, { status: 'SENT' })]);
+    expect(messages[0].status).toBe('READ');
+  });
+
+  it('does not send the screen BACK from "lida" to "entregue"', () => {
+    const cached = [msg('a', 1, { status: 'READ' })];
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1, { status: 'DELIVERED' })]);
+    expect(messages[0].status).toBe('READ');
+  });
+
+  it('keeps the server copy when it is MORE advanced (the normal case)', () => {
+    const cached = [msg('a', 1, { status: 'SENT' })];
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1, { status: 'DELIVERED' })]);
+    expect(messages[0].status).toBe('DELIVERED');
+  });
+
+  it('the proof of delivery undoes the failure warning on the screen', () => {
+    // A tela mostrou "falhou"; o servidor ja provou a entrega.
+    const cached = [msg('a', 1, { status: 'FAILED' })];
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1, { status: 'DELIVERED' })]);
+    expect(messages[0].status).toBe('DELIVERED');
+  });
+
+  it('the failure warning does not downgrade a message already delivered', () => {
+    const cached = [msg('a', 1, { status: 'DELIVERED' })];
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1, { status: 'FAILED' })]);
+    expect(messages[0].status).toBe('DELIVERED');
+  });
+
+  it('adopts the server copy when the screen has no status yet', () => {
+    const cached = [msg('a', 1)];
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1, { status: 'SENT' })]);
+    expect(messages[0].status).toBe('SENT');
+  });
+
+  it('does not invent a status when the server copy has none', () => {
+    const cached = [msg('a', 1, { status: 'READ' })];
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1)]);
+    expect(messages[0].status).toBe('READ');
+  });
+
+  it('ignores a status the server does not know (it does not invent one)', () => {
+    const cached = [msg('a', 1, { status: 'SENT' })];
+    const { messages } = mergeLatestMessages(cached, [msg('a', 1, { status: 'NAO_EXISTE' })]);
+    expect(messages[0].status).toBe('SENT');
   });
 });
